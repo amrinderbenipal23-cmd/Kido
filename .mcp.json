@@ -2,7 +2,7 @@
   "mcpServers": {
     "apify": {
       "type": "http",
-      "url": "https://mcp.apify.com/?tools=actors,docs,wyle/seek-jobs-scraper"
+      "url": "https://mcp.apify.com/?tools=actors,docs,blackfalcondata/seek-scraper"
     }
   }
 }
