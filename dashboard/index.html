@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Job pilot</title>
+<meta name="claude:search" content="A private job application tracker and approval queue. Each job shows a fit score, automatic checks, the tailored resume and cover letter, and buttons to approve, request changes or skip. Includes a switch between approval and automatic modes. Styled like a metro line running from found to applied.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e1116);--ink:light-dark(#111,#f3f4f6);--soft:light-dark(#555,#b3b8c2);--line:light-dark(#d9d9d9,#343a45);--panel:light-dark(#f4f4f4,#191e27);--blue:light-dark(#0a5cff,#6b9dff);--red:light-dark(#c91d17,#ff8078);--green:light-dark(#007a44,#4bd394);--on:light-dark(#fff,#0e1116)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1180px;margin:auto;padding:24px max(16px,3vw)}
+h1{font-size:34px;line-height:1.05;margin:0;font-weight:800}h2{font-size:24px;line-height:1.15;margin:0}h3{font-size:17px;margin:24px 0 8px}
+p{margin:6px 0;max-width:70ch}.soft{color:var(--soft)}small{font-size:14px}
+header{display:flex;flex-wrap:wrap;gap:16px;justify-content:space-between;align-items:center}
+button,.btn{font:600 16px Figtree,system-ui,sans-serif;min-height:44px;padding:9px 16px;border-radius:22px;border:2px solid var(--ink);background:transparent;color:var(--ink);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+button.main,.btn.main{background:var(--blue);border-color:var(--blue);color:var(--on)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
+[hidden]{display:none!important}
+#stops{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:28px 0 20px;position:relative}
+#stops::before{content:"";position:absolute;top:19px;left:10%;right:10%;height:8px;background:var(--blue)}
+#stops button{display:block;border:0;border-radius:8px;padding:0 0 6px;text-align:center;position:relative}
+#stops b{display:grid;place-items:center;width:46px;height:46px;margin:0 auto 6px;border-radius:50%;background:var(--bg);border:6px solid var(--blue);font-size:17px}
+#stops [aria-pressed=true] b{background:var(--blue);color:var(--on)}
+#stops span{font-size:14px}
+main{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:28px;border-top:1px solid var(--line);padding-top:20px}
+#list button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:12px;font-weight:400}
+#list button[aria-current=true]{background:var(--panel)}#list strong{display:block}
+ul{padding-left:20px;margin:6px 0}li{margin:4px 0}
+.checks{list-style:none;padding:0;columns:2 280px}.checks li{break-inside:avoid;padding-left:58px;position:relative;font-size:15px}
+.checks li::before{content:attr(data-s);position:absolute;left:0;font-weight:600;color:var(--green)}.checks .bad::before{color:var(--red)}
+.doc{white-space:pre-wrap;background:var(--panel);padding:18px;border-radius:8px;overflow-wrap:anywhere;font-size:15px}
+details{border-top:1px solid var(--line);padding:6px 0}summary{cursor:pointer;font-weight:600;padding:10px 0;min-height:44px}
+label{display:block;font-weight:600;margin-top:10px}
+textarea,input{width:100%;font:16px/1.45 Figtree,system-ui,sans-serif;padding:10px;border:1px solid var(--soft);border-radius:8px;background:var(--bg);color:var(--ink)}
+.note{background:var(--panel);border-radius:8px;padding:14px 16px;margin:12px 0}.err{color:var(--red);font-weight:600}
+@media(max-width:760px){main{grid-template-columns:minmax(0,1fr)}#stops span{font-size:13px}}
+</style></head><body>
+<div class="wrap">
+<header><div><h1>Job pilot</h1><p class="soft" id="mode">Loading your jobs…</p></div>
+<div class="row"><button id="pause" disabled>Pause</button><button id="auto" disabled>Turn on automatic mode</button></div></header>
+<div class="note" id="confirm" hidden><strong>Send applications without asking you?</strong>
+<p>Job pilot will email applications by itself when the ad gives an email address, every required check passes, the fit is at least <span id="cfit"></span> and nothing needs your answer. It stops at <span id="ccap"></span> a day.</p>
+<p>Ads that use an employer's website or SEEK still need you to press submit. Those are prepared and wait under Approved.</p>
+<div class="row"><button class="main" id="yes">Turn on automatic mode</button><button id="no">Keep approving myself</button></div></div>
+<p class="err" id="err" role="alert"></p>
+<nav id="stops" aria-label="Filter by stage"></nav>
+<main><div id="list"></div><section id="detail" aria-live="polite"></section></main>
+<h2 style="margin-top:36px">Add to job pilot</h2>
+<details><summary>Add a job from SEEK or anywhere else</summary>
+<form id="addjob"><label for="jurl">Link to the ad</label><input id="jurl" type="url" placeholder="https://" required>
+<label for="jtext">Full text of the ad</label><textarea id="jtext" rows="7" required></textarea>
+<div class="row"><button class="main">Add job</button><span id="jmsg" role="status"></span></div></form></details>
+<details><summary>Your SEEK profile</summary>
+<form id="prof"><label for="ptext">Paste your SEEK profile text</label><textarea id="ptext" rows="9"></textarea>
+<p class="soft"><small>Used alongside your stored resume as a source of facts. Applications can only claim what is in one of them.</small></p>
+<div class="row"><button class="main" disabled id="psave">Save profile</button><span id="pmsg" role="status"></span></div></form></details>
+</div>
+<script>{
+const $=i=>document.getElementById(i);
+const STAGES=[["found","Found",["found","requested","changes_requested","failed_checks"]],["ready","To review",["ready"]],["approved","Approved",["approved","handoff","sending"]],["applied","Applied",["applied"]],["closed","Skipped",["skipped","closed"]]];
+const NAMES={found:"Found, not prepared yet",requested:"Will be prepared on the next run",changes_requested:"Changes requested",failed_checks:"Failed checks, being fixed",ready:"Ready for your approval",approved:"Approved",handoff:"Ready to submit",sending:"Sending",applied:"Applied",skipped:"Skipped",closed:"Closed"};
+const KINDS=[["resume-docx","Resume (Word)"],["resume-pdf","Resume (PDF)"],["cover-docx","Cover letter (Word)"],["cover-pdf","Cover letter (PDF)"]];
+let db,downloads,jobs=[],settings={mode:"review",paused:false,dailyCap:5,minFit:75},stage="ready",sel=null,shown="",loaded=false,typing="";
+const el=(t,p={},...k)=>{const e=document.createElement(t);for(const[a,v]of Object.entries(p))a in e?e[a]=v:e.setAttribute(a,v);e.append(...k.filter(x=>x!=null));return e};
+const fail=m=>$("err").textContent=m||"";
+const day=s=>{if(!s)return"";const[y,m,d]=s.split("-").map(Number);return new Date(y,m-1,d).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"})};
+const now=()=>new Date().toISOString();
+async function save(path,data){fail();try{await db.doc(path).update(data);return true}catch(e){fail("That didn't save. Check your connection and try again.");return false}}
+const inStage=k=>jobs.filter(j=>STAGES.find(s=>s[0]===k)[2].includes(j.status));
+function drawStops(){$("stops").replaceChildren(...STAGES.map(([k,n])=>el("button",{ariaPressed:String(k===stage),onclick(){stage=k;sel=null;draw()}},el("b",{},String(inStage(k).length)),el("span",{},n))))}
+function drawMode(){const a=settings.mode==="auto";$("mode").textContent=settings.paused?"Paused. Nothing is searched, prepared or sent.":a?`Automatic mode. Up to ${settings.dailyCap} emailed applications a day.`:"You approve every application before it goes out.";
+$("auto").textContent=a?"Turn off automatic mode":"Turn on automatic mode";$("pause").textContent=settings.paused?"Resume":"Pause";$("auto").disabled=$("pause").disabled=!db;$("cfit").textContent=settings.minFit;$("ccap").textContent=settings.dailyCap}
+function drawList(){const l=inStage(stage).sort((a,b)=>(a.closes||"9").localeCompare(b.closes||"9")||(b.fit?.score||0)-(a.fit?.score||0));
+if(!l.some(j=>j.id===sel))sel=l[0]?.id||null;
+$("list").replaceChildren(...(l.length?l.map(j=>el("button",{ariaCurrent:String(j.id===sel),onclick(){sel=j.id;draw();if(innerWidth<=760)$("detail").scrollIntoView()}},el("strong",{},j.title||"Untitled"),`${j.company||""}`,el("br"),el("small",{className:"soft"},[j.fit?`Fit ${j.fit.score}`:"",j.closes?`closes ${day(j.closes)}`:""].filter(Boolean).join(", "))))
+:[el("p",{className:"soft"},loaded?"Nothing here right now.":"Loading…")]))}
+async function get(j,kind,b){b.disabled=true;fail();try{const s=await db.doc(`files/${j.id}__${kind}`).get();if(!s.exists)throw 0;const f=s.data();if(f.packageHash!==j.packageHash)return fail("This file is being updated. Try again in a few minutes.");
+const bytes=Uint8Array.from(atob(f.b64),c=>c.charCodeAt(0));await downloads.save({filename:f.filename,data:new Blob([bytes],{type:kind.endsWith("pdf")?"application/pdf":"application/vnd.openxmlformats-officedocument.wordprocessingml.document"})})}
+catch(e){if(e?.code!=="declined")fail("The file didn't download. Try again.")}finally{b.disabled=false}}
+function drawDetail(){const j=jobs.find(x=>x.id===sel),key=j?JSON.stringify([j,!!downloads]):"";if(key===shown&&key)return;
+if(j&&typing===j.id&&document.activeElement?.id==="ask")return;shown=key;const d=$("detail");if(!j)return d.replaceChildren();
+const set=(status,x={})=>()=>save("jobs/"+j.id,{status,updatedAt:now(),...x});const portal=j.apply?.route!=="email",link=/^https:\/\//.test(j.url||"");
+const out=[el("h2",{},j.title||""),el("p",{},[j.company,j.location,j.pay,j.type].filter(Boolean).join(", ")),el("p",{className:"soft"},[NAMES[j.status]||j.status,j.closes?`closes ${day(j.closes)}`:"",j.source].filter(Boolean).join(", "))];
+if(j.statusNote)out.push(el("p",{className:"note"},j.statusNote));
+const acts=el("div",{className:"row"}),bad=(j.checks||[]).some(c=>c.blocking&&!c.ok),open=(j.questions||[]).filter(q=>!q.answer);
+const site=main=>link?el("a",{className:"btn"+(main?" main":""),href:j.url,target:"_blank",rel:"noopener"},main?"Open application page":"View ad"):null;
+if(j.status==="ready")acts.append(el("button",{className:"main",disabled:bad||open.length>0,onclick:set("approved",{approvedHash:j.packageHash,approvedAt:now()})},"Approve"),...[site(false)].filter(Boolean),el("button",{onclick:set("skipped")},"Skip"));
+else if(j.status==="approved"||j.status==="handoff"){if(portal)acts.append(...[site(true)].filter(Boolean),el("button",{onclick:set("applied",{appliedAt:now()})},"I've applied"));acts.append(el("button",{onclick:set("ready",{approvedHash:null})},"Undo approval"))}
+else if(j.status==="skipped")acts.append(el("button",{onclick:set(j.packageHash?"ready":"found")},"Bring back"));
+else if(j.status!=="sending"){if(site(false))acts.append(site(false));if(j.status==="found")acts.append(el("button",{className:"main",onclick:set("requested")},"Prepare application"),el("button",{onclick:set("skipped")},"Skip"))}
+out.push(acts);
+if(j.status==="ready")out.push(el("p",{className:"soft"},open.length?"Answer the questions below before you approve.":portal?"This employer takes applications on its own website. After you approve, download the files and submit them there.":`After you approve, this is emailed to ${j.apply.email} on the next run.`));
+if(j.packageHash&&downloads)out.push(el("div",{className:"row"},...KINDS.map(([k,n])=>el("button",{onclick(e){get(j,k,e.currentTarget)}},n))));
+if(j.fit)out.push(el("h3",{},`Fit ${j.fit.score} out of 100`),el("ul",{},...(j.fit.reasons||[]).map(r=>el("li",{},r))));
+if(j.fit?.gaps?.length)out.push(el("h3",{},"Gaps to know about"),el("ul",{},...j.fit.gaps.map(r=>el("li",{},r))));
+(j.questions||[]).forEach((q,i)=>{const t=el("input",{id:"q"+i,value:q.answer||""});out.push(el("label",{htmlFor:"q"+i},q.q),t,el("div",{className:"row"},el("button",{onclick(){save("jobs/"+j.id,{questions:j.questions.map((x,n)=>n===i?{...x,answer:t.value.trim()}:x)})}},"Save answer")))});
+if(j.coverText)out.push(el("h3",{},"Cover letter"),el("div",{className:"doc"},j.coverText));
+if(j.resumeText)out.push(el("details",{},el("summary",{},"Tailored resume"),el("div",{className:"doc"},j.resumeText)));
+if(j.checks?.length)out.push(el("details",{open:bad},el("summary",{},`Quality and ATS checks: ${j.checks.filter(c=>c.ok).length} of ${j.checks.length} passed`),el("ul",{className:"checks"},...j.checks.map(c=>el("li",{className:c.ok?"":"bad","data-s":c.ok?"Pass":c.blocking?"Fail":"Note"},c.label+(c.detail?` (${c.detail})`:""))))));
+if(j.keywords?.some(k=>!k.have))out.push(el("p",{},"In the ad but not in your profile, so left out: "+j.keywords.filter(k=>!k.have).map(k=>k.term).join(", ")));
+if(j.description)out.push(el("details",{},el("summary",{},"Job ad"),el("div",{className:"doc"},j.description)));
+if(j.status==="ready"){const t=el("textarea",{id:"ask",rows:3,oninput(){typing=j.id}});out.push(el("label",{htmlFor:"ask"},"Ask for changes"),t,el("div",{className:"row"},el("button",{onclick(){if(t.value.trim()){typing="";save("jobs/"+j.id,{status:"changes_requested",changeNote:t.value.trim(),updatedAt:now()})}}},"Send back")))}
+d.replaceChildren(...out)}
+function draw(){drawStops();drawMode();drawList();drawDetail()}
+$("auto").onclick=()=>{if(settings.mode==="auto")save("settings/main",{mode:"review"});else $("confirm").hidden=false};
+$("no").onclick=()=>$("confirm").hidden=true;
+$("yes").onclick=async()=>{if(await save("settings/main",{mode:"auto",autoEnabledAt:now()}))$("confirm").hidden=true};
+$("pause").onclick=()=>save("settings/main",{paused:!settings.paused});
+$("addjob").onsubmit=async e=>{e.preventDefault();if(!db)return;try{await db.doc("inbox/"+crypto.randomUUID()).set({url:$("jurl").value,text:$("jtext").value,status:"new",addedAt:now()});e.target.reset();$("jmsg").textContent="Added. It is prepared on the next run."}catch{$("jmsg").textContent="That didn't save. Try again."}};
+$("prof").onsubmit=async e=>{e.preventDefault();try{await db.doc("profile/seek").set({text:$("ptext").value,updatedAt:now()});$("pmsg").textContent="Saved."}catch{$("pmsg").textContent="That didn't save. Try again."}};
+draw();
+(async()=>{const t=setTimeout(()=>{if(!loaded)fail("Your jobs are taking a while to load. Check that you're signed in.")},10000);
+db=await window.claude?.use("db");if(!db){clearTimeout(t);loaded=true;draw();$("mode").textContent="Sign in to Claude to see your jobs.";return}
+window.claude.use("downloads").then(d=>{downloads=d;drawDetail()});
+db.doc("settings/main").onSnapshot(s=>{if(s.exists)settings={...settings,...s.data()};drawMode()},()=>fail("Settings didn't load. Reload the page."));
+db.collection("jobs").onSnapshot(s=>{clearTimeout(t);loaded=true;if($("err").textContent.startsWith("Your jobs"))fail();jobs=s.docs.map(d=>({...d.data(),id:d.id}));draw()},()=>{clearTimeout(t);fail("Your jobs didn't load. Reload the page.")});
+try{const p=await db.doc("profile/seek").get();if(p.exists&&!$("ptext").value)$("ptext").value=p.data().text||"";$("psave").disabled=false}catch{$("pmsg").textContent="Your saved profile didn't load. Reload before editing it."}
+})();
+}</script></body></html>
