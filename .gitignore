@@ -32,3 +32,8 @@ google-services.json
 
 # Android Profiling
 *.hprof
+
+# Job Pilot: personal data never goes in this (public) repo
+/workspace/
+__pycache__/
+.pytest_cache/
